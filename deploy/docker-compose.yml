@@ -1,0 +1,138 @@
+# BCK Finance — produção em VPS (Ubuntu LTS, 2 GB RAM).
+# Banco NUNCA exposto: só a rede interna "bck-internal" alcança o PostgreSQL.
+name: bck
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+x-app: &app
+  build: ../backend
+  image: bck-finance:${BCK_VERSION:-latest}
+  env_file: .env
+  restart: unless-stopped
+  logging: *logging
+  networks: [bck-internal]
+
+services:
+  bck-database:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      TZ: America/Sao_Paulo
+    command: >
+      postgres -c shared_buffers=128MB -c effective_cache_size=384MB -c work_mem=4MB
+               -c maintenance_work_mem=64MB -c max_connections=40 -c log_min_duration_statement=1000
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits: { memory: 512M, cpus: "1.0" }
+    logging: *logging
+    networks: [bck-internal]
+
+  bck-api:
+    <<: *app
+    command: ["api"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@bck-database:5432/${POSTGRES_DB}
+      BCK_DATA_DIR: /data
+    volumes:
+      - appdata:/data
+    depends_on:
+      bck-database: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 40s
+    stop_grace_period: 20s
+    deploy:
+      resources:
+        limits: { memory: 512M, cpus: "1.0" }
+
+  bck-worker:
+    <<: *app
+    command: ["worker"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@bck-database:5432/${POSTGRES_DB}
+      BCK_DATA_DIR: /data
+    volumes:
+      - appdata:/data
+    depends_on:
+      bck-api: { condition: service_healthy }
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits: { memory: 384M, cpus: "0.75" }
+
+  bck-backup:
+    <<: *app
+    command: ["backup"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@bck-database:5432/${POSTGRES_DB}
+      BCK_DATA_DIR: /data
+      BCK_BACKUP_DIR: /backups
+      RCLONE_CONFIG: /config/rclone/rclone.conf
+    volumes:
+      - appdata:/data:ro
+      - ./backups:/backups
+      - ./rclone:/config/rclone:ro
+    depends_on:
+      bck-api: { condition: service_healthy }
+    # o backup precisa sair para a internet só para a cópia externa (rclone)
+    networks: [bck-internal, bck-public]
+    stop_grace_period: 60s
+    deploy:
+      resources:
+        limits: { memory: 384M, cpus: "0.75" }
+
+  # Proxy HTTPS + versão web (PWA). Unifica "bck-web" e "bck-proxy" num só container para poupar memória.
+  bck-proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      BCK_DOMAIN: ${BCK_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../web:/srv/web:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      bck-api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:2019/config/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits: { memory: 128M, cpus: "0.5" }
+    logging: *logging
+    networks: [bck-internal, bck-public]
+
+networks:
+  bck-internal:
+    internal: true   # sem saída para a internet; banco/API só são acessíveis aqui dentro
+  bck-public: {}
+
+volumes:
+  pgdata:
+  appdata:
+  caddy_data:
+  caddy_config:

@@ -251,6 +251,7 @@ def loop() -> None:
 
 
 def main() -> None:
+    os.umask(0o077)  # backups legíveis só pelo usuário do serviço
     if len(sys.argv) >= 2 and sys.argv[1] == "once":
         kind = sys.argv[2] if len(sys.argv) > 2 else "manual"
         rec_id = run_backup(kind)

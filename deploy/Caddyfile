@@ -1,0 +1,46 @@
+{
+	admin localhost:2019
+}
+
+{$BCK_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' wss://{host}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		-Server
+	}
+
+	# limite de upload (documentos/importação) — o backend também valida
+	request_body {
+		max_size 60MB
+	}
+
+	@api path /api/* /health /ready
+	handle @api {
+		reverse_proxy bck-api:8000 {
+			health_uri /health
+			health_interval 15s
+			lb_try_duration 10s
+		}
+	}
+
+	handle {
+		root * /srv/web
+		@static path /assets/* /fonts/* /icons/*
+		header @static Cache-Control "public, max-age=604800"
+		header /sw.js Cache-Control "no-cache"
+		header /index.html Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}
