@@ -16,3 +16,20 @@
 local.properties
 .env
 debug.keystore
+
+# BCK Finance 2.0
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+/deploy/.env
+/deploy/data/
+/deploy/backups/
+*.age
+*.dump
+/backups/
+/data/
+*.jks
+*.keystore
+tests/e2e/e2e-out-*
