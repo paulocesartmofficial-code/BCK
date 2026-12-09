@@ -202,6 +202,22 @@ def _beat(info: dict) -> None:
         db.commit()
 
 
+def mark_interrupted(older_than_minutes: int = 10) -> int:
+    """Backups que ficaram "em andamento" porque o serviço parou no meio (queda, reinício) viram
+    "interrompido" — nunca contam como válidos."""
+    from datetime import timedelta
+
+    with SessionLocal() as db:
+        rows = db.scalars(select(BackupRecord).where(BackupRecord.status == "running", BackupRecord.started_at < now_utc() - timedelta(minutes=older_than_minutes))).all()
+        for r in rows:
+            r.status, r.finished_at = "interrupted", now_utc()
+            r.error = "Serviço de backup reiniciado durante a execução; arquivo descartado."
+        db.commit()
+        if rows:
+            log.warning("%d backup(s) interrompido(s) marcados", len(rows))
+        return len(rows)
+
+
 def loop() -> None:
     def stop(*_):
         global _stop
@@ -209,6 +225,7 @@ def loop() -> None:
 
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
+    mark_interrupted()
     s = get_settings()
     delay = 10
     log.info("serviço de backup iniciado (diário às %02dh, %s)", s.backup_hour, s.timezone)
