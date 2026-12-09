@@ -1,0 +1,29 @@
+# Modo "proxy compartilhado" — use quando as portas 80/443 da máquina já pertencem a outro
+# Caddy (ex.: a VM Windows onde roda o Imperial). Nada do BCK publica porta no host:
+# o Caddy da frente alcança "bck-web:80" pela rede Docker dele (BCK_SHARED_PROXY_NETWORK).
+#
+#   docker compose -f docker-compose.yml -f docker-compose.shared-proxy.yml up -d
+#
+# No Caddy da frente, acrescente:
+#   bck.SEU_DOMINIO {
+#       reverse_proxy bck-web:80
+#   }
+services:
+  bck-proxy:
+    ports: !reset []
+    volumes: !override
+      - ./Caddyfile.behind-proxy:/etc/caddy/Caddyfile:ro
+      - ../web:/srv/web:ro
+      - caddy_config:/config
+    deploy:
+      resources:
+        limits: { memory: 64M, cpus: "0.5" }
+    networks: !override
+      bck-internal: {}
+      shared-proxy:
+        aliases: [bck-web]
+
+networks:
+  shared-proxy:
+    external: true
+    name: ${BCK_SHARED_PROXY_NETWORK:?defina BCK_SHARED_PROXY_NETWORK no .env (rede Docker do proxy da frente)}

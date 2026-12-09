@@ -5,6 +5,14 @@ set -euo pipefail
 BCK_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEPLOY="$BCK_ROOT/deploy"
 COMPOSE=(docker compose --project-directory "$DEPLOY" -f "$DEPLOY/docker-compose.yml")
+# Modo "proxy compartilhado" (portas 80/443 já pertencem a outro Caddy, ex.: VM Windows/WSL)
+atualizar_compose() {
+  if [[ -f "$DEPLOY/.env" ]] && grep -qE '^BCK_SHARED_PROXY_NETWORK=.+' "$DEPLOY/.env" && [[ " ${COMPOSE[*]} " != *shared-proxy* ]]; then
+    COMPOSE+=(-f "$DEPLOY/docker-compose.shared-proxy.yml")
+  fi
+}
+atualizar_compose
+em_wsl() { grep -qi microsoft /proc/version 2>/dev/null; }
 
 verde() { printf '\033[32m%s\033[0m\n' "$*"; }
 amarelo() { printf '\033[33m%s\033[0m\n' "$*"; }

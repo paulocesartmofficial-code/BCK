@@ -37,6 +37,7 @@ tests/e2e/ teste ponta a ponta da versão web (Playwright, dados fictícios)
 ## Documentação
 
 - [Instalação na VPS](docs/INSTALACAO_VPS.md) (inclui backup, restauração e atualização)
+- [Instalação na VM Windows (WSL2) com proxy compartilhado](docs/INSTALACAO_WINDOWS_WSL.md)
 - [Manual do usuário](docs/MANUAL_USUARIO.md)
 - [API](docs/API.md) (a documentação interativa fica em `/api/docs` no servidor)
 - [Relatório de testes](docs/RELATORIO_TESTES.md)
