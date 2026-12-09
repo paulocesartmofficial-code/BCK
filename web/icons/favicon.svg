@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="BCK Finance">
+  <title>BCK Finance</title>
+  <!-- Monograma B geométrico: haste + dois módulos; o módulo inferior é mais largo (crescimento sólido) -->
+  <g fill="none" stroke="#D9B66D" stroke-width="6" stroke-linejoin="round" stroke-linecap="square">
+    <path d="M19 13 V51"/>
+    <path d="M19 13 H33 a8.5 8.5 0 0 1 0 17 H19"/>
+    <path d="M19 30 H36 a10.5 10.5 0 0 1 0 21 H19"/>
+  </g>
+  <rect x="45" y="9" width="7" height="7" fill="#D9B66D"/>
+</svg>
