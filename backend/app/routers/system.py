@@ -92,7 +92,7 @@ class SettingIn(BaseModel):
 @router.get("/api/settings")
 def get_app_settings(ctx: AuthContext = Depends(get_admin), db: Session = Depends(get_db)):
     out = {k: dict(v) for k, v in DEFAULT_SETTINGS.items()}
-    for s in db.scalars(select(AppSetting)):
+    for s in db.scalars(select(AppSetting).where(AppSetting.key.in_(list(DEFAULT_SETTINGS)))):  # chaves internas (ex.: _vapid) nunca saem
         out[s.key] = {**out.get(s.key, {}), **(s.value or {})}
     return out
 

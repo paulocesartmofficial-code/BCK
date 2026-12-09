@@ -30,13 +30,13 @@ ACTION_LABEL = {
     "reverse": "estornou",
     "correct": "corrigiu",
     "update_terms": "alterou condições de",
-    "status_disputed": "marcou como contestado",
+    "status_disputed": "marcou como contestado o",
     "status_cancelled": "cancelou",
     "status_active": "reativou",
-    "status_legal_review": "enviou para conferência",
-    "upload": "anexou documento em",
-    "commit": "confirmou importação",
-    "revert": "desfez importação",
+    "status_legal_review": "enviou para conferência jurídica o",
+    "upload": "anexou",
+    "commit": "confirmou",
+    "revert": "desfez",
     "review": "revisou",
 }
 ENTITY_LABEL = {

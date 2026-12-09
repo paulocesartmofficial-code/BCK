@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 
 from . import __version__
 from .config import get_settings
-from .routers import auth, calendar, clients, contracts, dashboard, exports, imports, messaging, sync, system
+from .routers import auth, calendar, clients, contracts, dashboard, exports, imports, messaging, push, sync, system
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("bck")
@@ -75,7 +75,7 @@ def create_app() -> FastAPI:
         log.exception("erro não tratado em %s %s", request.method, request.url.path)
         return JSONResponse(status_code=500, content={"detail": {"code": "internal", "message": "Erro interno. O problema foi registrado no log do servidor."}})
 
-    for r in (system.router, auth.router, clients.router, clients.docs_router, contracts.router, dashboard.router, calendar.router, messaging.router, imports.router, exports.router, sync.router):
+    for r in (system.router, auth.router, clients.router, clients.docs_router, contracts.router, dashboard.router, calendar.router, messaging.router, imports.router, exports.router, sync.router, push.router):
         app.include_router(r)
     return app
 

@@ -8,14 +8,16 @@ import signal
 import time
 from datetime import datetime, timedelta
 
+import httpx
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from .config import get_settings
 from .core import emit, now_utc
 from .db import SessionLocal
-from .models import BackupRecord, CalendarEvent, ChangeEvent, Contract, Heartbeat, ImportBatch, Installment, Notification
+from .models import BackupRecord, CalendarEvent, ChangeEvent, Contract, Heartbeat, ImportBatch, Installment, Notification, PushSubscription
 from .routers.system import disk_usage
+from .services import webpush
 from .services.importer import process_batch
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s worker: %(message)s")
@@ -105,6 +107,43 @@ def health_checks(db, local_now: datetime) -> None:
         notify(db, "backup", "Falha no backup", (last_failed.error or "erro desconhecido")[:300], f"backup-failed:{last_failed.id}")
 
 
+PUSH_URLS = {"contract": "/#/contratos/{id}", "import": "/#/importacoes/{id}", "event": "/#/agenda", "backup": "/#/configuracoes"}
+
+
+def push_notifications(db) -> int:
+    """Envia por Web Push as notificações novas para os aparelhos inscritos (funciona com o app fechado)."""
+    pending = db.scalars(
+        select(Notification).where(Notification.pushed_at.is_(None), Notification.created_at > now_utc() - timedelta(hours=12)).order_by(Notification.id).limit(20)
+    ).all()
+    if not pending:
+        return 0
+    subs = db.scalars(select(PushSubscription)).all()
+    if not subs:
+        for n in pending:
+            n.pushed_at = now_utc()
+        return 0
+    v = webpush.get_vapid(db)
+    sent = 0
+    with httpx.Client(timeout=15) as client:
+        for n in pending:
+            url = PUSH_URLS.get(n.ref_type or n.kind, "/#/").format(id=n.ref_id or "")
+            msg = {"title": n.title, "body": n.body[:240], "url": url, "tag": f"bck-{n.id}"}
+            for s in subs:
+                if s.failures >= 20:  # aparelho com falha persistente: para de tentar até ser reinscrito
+                    continue
+                r = webpush.send(v, s.endpoint, s.p256dh, s.auth, msg, client=client)
+                if r.ok:
+                    s.last_success_at, s.failures = now_utc(), 0
+                    sent += 1
+                elif r.gone:
+                    db.delete(s)
+                else:
+                    s.failures += 1
+                    log.warning("push falhou (%s): %s", r.status, r.error)
+            n.pushed_at = now_utc()
+    return sent
+
+
 def housekeeping(db) -> None:
     db.execute(delete(ChangeEvent).where(ChangeEvent.created_at < now_utc() - timedelta(days=30)))
 
@@ -116,6 +155,11 @@ def tick(state: dict) -> None:
         while not _stop and process_imports(db):
             pass
         event_reminders(db)
+        db.flush()
+        try:
+            push_notifications(db)
+        except Exception as e:  # push nunca derruba o ciclo do worker
+            log.warning("envio de push falhou: %s", e)
         if state.get("last_minute_check") != local_now.strftime("%Y%m%d%H%M")[:-1]:  # a cada ~10 min
             due_summaries(db, local_now)
             health_checks(db, local_now)

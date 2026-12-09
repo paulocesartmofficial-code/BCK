@@ -31,10 +31,11 @@
 
 	handle {
 		root * /srv/web
-		@static path /assets/* /fonts/* /icons/*
-		header @static Cache-Control "public, max-age=604800"
-		header /sw.js Cache-Control "no-cache"
-		header /index.html Cache-Control "no-cache"
+		# fontes e ícones mudam raramente; o resto (HTML, JS, CSS, sw.js) é revalidado a cada abertura
+		@long path /fonts/* /icons/*
+		@short not path /fonts/* /icons/*
+		header @long Cache-Control "public, max-age=604800"
+		header @short Cache-Control "no-cache"
 		try_files {path} /index.html
 		file_server
 	}
